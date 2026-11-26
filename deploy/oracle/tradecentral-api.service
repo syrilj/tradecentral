@@ -1,0 +1,15 @@
+[Unit]
+Description=TradeCentral research API (loopback only; reached through Cloudflare Tunnel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/edge
+EnvironmentFile=/home/ubuntu/edge/.env
+ExecStart=/home/ubuntu/edge/.venv/bin/python tools/api_server.py --port 8787 --no-browser
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
