@@ -23,6 +23,8 @@ import Panel from '@/components/Panel.vue'
 import LoadingState from '@/components/LoadingState.vue'
 import GammaReadCard from '@/components/GammaReadCard.vue'
 import GammaStrikeLadder from '@/components/GammaStrikeLadder.vue'
+import GammaDriftChart from '@/components/GammaDriftChart.vue'
+import GammaWallVerdict from '@/components/GammaWallVerdict.vue'
 import { useResource } from '@/composables/useResource'
 
 const route = useRoute()
@@ -93,11 +95,16 @@ const cards = computed(() => (payload.value ? readCards(payload.value) : []))
 const ladder = computed(() => {
   const current = payload.value
   if (!current) return []
-  return ladderRows(current.by_strike, current.spot, {
-    call: current.call_resistance?.level ?? null,
-    zero: current.zero_gamma,
-    support: current.nearby_support?.level ?? null,
-  })
+  return ladderRows(
+    current.by_strike,
+    current.spot,
+    {
+      call: current.call_resistance?.level ?? null,
+      zero: current.zero_gamma,
+      support: current.nearby_support?.level ?? null,
+    },
+    33,
+  )
 })
 const panelMeta = computed(() => {
   const current = payload.value
@@ -110,6 +117,21 @@ const panelMeta = computed(() => {
   return bits.join(' · ')
 })
 const emptyReason = computed(() => reasonCopy(payload.value?.reason))
+
+// Intraday flow sits in the front expiries; a wider window would refetch every
+// listed expiry on each poll. 30 days, or the selected window when shorter.
+const driftDte = computed(() => (maxDte.value <= 7 ? 7 : 30))
+const drift = useResource(() => api.gammaDrift(symbol.value, driftDte.value), {
+  intervalMs: 15_000,
+  immediate: true,
+})
+watch([symbol, driftDte], () => void drift.refresh({ clear: true }))
+const driftPayload = computed(() => drift.data.value)
+const driftMeta = computed(() => {
+  const current = driftPayload.value
+  if (!current) return ''
+  return `≤${current.max_dte}D expiries · ${current.window_minutes}m window`
+})
 </script>
 
 <template>
@@ -198,7 +220,48 @@ const emptyReason = computed(() => reasonCopy(payload.value?.reason))
           :spot="payload?.spot ?? null"
           :call-level="payload?.call_resistance?.level ?? null"
           :support-level="payload?.nearby_support?.level ?? null"
+          :put-wall="payload?.put_wall?.level ?? null"
+          :zero-gamma="payload?.zero_gamma ?? null"
+          :flow="driftPayload?.strike_flow ?? null"
         />
+      </template>
+    </Panel>
+
+    <Panel label="Net gamma drift" index="02" :meta="driftMeta">
+      <p class="drift-caption">
+        Calls building at a wall push net gamma up and the wall tends to hold. Puts building push it
+        down and the wall tends to fail. When neither side builds, the standing book's net gamma at
+        the wall is the tie-breaker. Open interest settles once a day, so the build is read from
+        traded volume, which cannot tell an opening trade from a closing one. This is a heuristic,
+        not a tested signal.
+      </p>
+      <LoadingState v-if="!driftPayload && drift.loading.value" label="Sampling the chain" />
+      <div
+        v-else-if="!driftPayload && drift.error.value"
+        class="unavailable"
+        role="alert"
+        data-testid="drift-error"
+      >
+        <p class="unavailable-title">Drift unavailable</p>
+        <p>{{ drift.error.value }}</p>
+      </div>
+      <template v-else-if="driftPayload">
+        <p v-for="warning in driftPayload.warnings" :key="warning" class="banner stale">
+          {{ warning }}
+        </p>
+        <div class="verdicts">
+          <GammaWallVerdict
+            side="put"
+            :wall="driftPayload.walls.put"
+            :window-minutes="driftPayload.window_minutes"
+          />
+          <GammaWallVerdict
+            side="call"
+            :wall="driftPayload.walls.call"
+            :window-minutes="driftPayload.window_minutes"
+          />
+        </div>
+        <GammaDriftChart :payload="driftPayload" />
       </template>
     </Panel>
   </div>
@@ -276,6 +339,24 @@ const emptyReason = computed(() => reasonCopy(payload.value?.reason))
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s3);
+}
+.drift-caption {
+  margin: 0 0 var(--s3);
+  font-size: var(--t-tiny);
+  color: var(--ink-dim);
+  line-height: 1.5;
+  max-width: 72ch;
+}
+.verdicts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+@media (max-width: 640px) {
+  .verdicts {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 1100px) {
   .reads {

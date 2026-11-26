@@ -450,6 +450,10 @@ from edge.daily_plays.gamma_resistance import (  # noqa: E402
     compute_gamma_resistance,
     parse_dte_param,
 )
+from edge.daily_plays.gamma_drift import (  # noqa: E402
+    GammaDriftTracker,
+    empty_payload as gamma_drift_empty_payload,
+)
 from edge.daily_plays.live_options import build_live_options  # noqa: E402
 from edge.daily_plays.vanna_exposure import compute_vanna_surface  # noqa: E402
 from edge.daily_plays.regime_attractor_engine import (  # noqa: E402
@@ -7062,6 +7066,106 @@ def _yahoo_front_expiry_chain(ticker: str) -> list[dict[str, Any]]:
     return rows
 
 
+_GAMMA_DRIFT = GammaDriftTracker()
+# Polls closer together than this reuse the last sample instead of refetching the chain.
+_GAMMA_DRIFT_MIN_INTERVAL_S = 12.0
+
+
+def _gamma_drift_chain(
+    symbol: str, max_dte: int
+) -> tuple[list[dict[str, Any]], float | None, str, bool, list[str]]:
+    """Chain rows with per-contract session volume: (rows, spot, source, delayed, warnings).
+
+    LSE first (live, carries volume; open interest joined from the dated
+    snapshot by exact OCC). Yahoo second, delayed, limited to expiries inside
+    the window so a front-week read does not pull every listed expiry.
+    """
+    warnings: list[str] = []
+    if os.getenv("LSE_API_KEY"):
+        try:
+            snapshot = LSEOptionsAdapter(min_dte=0, max_dte=max_dte).snapshot(
+                symbol, asof_utc=datetime.now(timezone.utc)
+            )
+            rows = [dict(row) for row in snapshot.get("contracts") or []]
+            if rows:
+                if not any((row.get("open_interest") or 0) > 0 for row in rows):
+                    cached, _, _ = _historical_option_rows(symbol, all_days=False)
+                    oi_by_occ = {
+                        str(row.get("contractSymbol") or row.get("occ_symbol") or "").upper(): row.get(
+                            "openInterest", row.get("open_interest")
+                        )
+                        for row in cached
+                    }
+                    for row in rows:
+                        row["open_interest"] = oi_by_occ.get(str(row.get("occ_symbol") or "").upper())
+                spot = (snapshot.get("underlying") or {}).get("price")
+                if spot is None:
+                    spot, _ = _fetch_lse_equity_spot(symbol)
+                return rows, spot, "lse_live", False, warnings
+            warnings.append("Live chain came back empty.")
+        except Exception as exc:  # noqa: BLE001 - delayed fallback below
+            warnings.append(f"Live chain unavailable: {_provider_note(exc)}")
+
+    yf = _get_yf()
+    if yf is None:
+        warnings.append("No delayed chain provider is installed.")
+        return [], None, "unavailable", True, warnings
+    try:
+        ticker = yf.Ticker(_INDEX_TICKERS.get(symbol, symbol))
+        today = datetime.now(timezone.utc).astimezone(_EXCHANGE_TZ).date()
+        expiries = [
+            e
+            for e in (ticker.options or [])
+            if 0 <= (date.fromisoformat(e) - today).days <= max_dte
+        ]
+        spot = None
+        try:
+            spot = float(ticker.fast_info.get("last_price"))
+        except Exception:  # noqa: BLE001 - chain rows may still carry nothing better
+            spot = None
+        rows: list[dict[str, Any]] = []
+        for expiry in expiries:
+            chain = ticker.option_chain(expiry)
+            for right, frame in (("call", chain.calls), ("put", chain.puts)):
+                for rec in frame.to_dict("records"):
+                    rows.append(
+                        {
+                            "occ_symbol": rec.get("contractSymbol"),
+                            "strike": rec.get("strike"),
+                            "right": right,
+                            "expiry": expiry,
+                            "volume": rec.get("volume"),
+                            "open_interest": rec.get("openInterest"),
+                            "iv": rec.get("impliedVolatility"),
+                        }
+                    )
+    except Exception as exc:  # noqa: BLE001 - provider failure is an empty read
+        warnings.append(f"Delayed chain unavailable: {_provider_note(exc)}")
+        return [], None, "unavailable", True, warnings
+    warnings.append("Delayed chain (about 15 minutes behind). Drift lags the tape by that much.")
+    return rows, spot, "yfinance_delayed", True, warnings
+
+
+def _gamma_drift_payload(symbol: str, max_dte: int) -> dict[str, Any]:
+    """Sample the chain if one is due, fold it into today's drift session, return the read."""
+    now = datetime.now(timezone.utc)
+    session_date = now.astimezone(_EXCHANGE_TZ).date().isoformat()
+    session = _GAMMA_DRIFT.session(symbol, max_dte, session_date)
+    with session.lock:
+        last = session.last_time
+        if last is None or (now - last).total_seconds() >= _GAMMA_DRIFT_MIN_INTERVAL_S:
+            rows, spot, source, delayed, warnings = _gamma_drift_chain(symbol, max_dte)
+            if rows:
+                session.ingest(
+                    rows, spot=spot, t=now, source=source, delayed=delayed, warnings=warnings
+                )
+            elif session.samples:
+                session.warnings = warnings + ["Showing the last good sample."]
+            else:
+                return gamma_drift_empty_payload(symbol, max_dte, "chain_unavailable", warnings)
+        return session.payload()
+
+
 def _yahoo_intraday_bars(ticker: str, timeframe: str) -> list[dict[str, Any]]:
     """Intraday OHLCV from Yahoo, for the symbols the LSE candle feed lacks."""
     yf = _get_yf()
@@ -10849,6 +10953,21 @@ class ApiRequestHandler(http.server.BaseHTTPRequestHandler):
                     )
                     return
                 self._send_json(payload)
+
+            elif path == "/api/gamma/drift":
+                ok, sym_or_err = _sanitize_symbol(query.get("symbol", [""])[0])
+                if not ok:
+                    self._send_json({"error": sym_or_err, "endpoint": path}, status=400)
+                    return
+                max_dte, max_err = parse_dte_param(
+                    query.get("max_dte", [None])[0], default=7, lo=0, hi=3650
+                )
+                if max_err or max_dte is None:
+                    self._send_json(
+                        {"error": max_err or "invalid dte", "endpoint": path}, status=400
+                    )
+                    return
+                self._send_json(_gamma_drift_payload(sym_or_err, max_dte))
 
             elif path == "/api/live-options":
                 ok, sym_or_err = _sanitize_symbol(query.get("symbol", [""])[0])

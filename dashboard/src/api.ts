@@ -14,6 +14,7 @@ const REQUEST_TIMEOUT_MS =
 import type { RegimeBreadthPayload, MarketRegimePayload } from './regimeContracts'
 import { gammaResistancePath, type GammaResistancePayload } from './gammaResistance'
 import { liveOptionsPath, type LiveOptionsPayload } from './liveOptions'
+import { gammaDriftPath, type GammaDriftPayload } from './gammaDrift'
 
 export type {
   MarketRegimePayload,
@@ -4035,6 +4036,13 @@ export const api = {
    */
   gammaResistance: (symbol: string, maxDte: number) =>
     req<GammaResistancePayload>(gammaResistancePath(symbol, maxDte)),
+
+  /**
+   * Net gamma drift (`/api/gamma/drift`): intraday call vs put gamma traded at
+   * the walls, sampled from the live chain. Each poll may append one sample.
+   */
+  gammaDrift: (symbol: string, maxDte: number) =>
+    req<GammaDriftPayload>(gammaDriftPath(symbol, maxDte)),
 
   /**
    * Live options panel (`/api/live-options`): the gamma reads, the levels to
