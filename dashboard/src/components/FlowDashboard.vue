@@ -2422,7 +2422,10 @@ function downloadHistoryTapeCsv(): void {
       <span class="recovery-mark label"><AppIcon name="flow" :size="22" /></span>
       <div>
         <span class="label">No measured prints in the latest provider sample</span>
-        <strong>The provider returned no contracts above ${{ compact(minPremium) }}.</strong>
+        <strong v-if="!payload.feed_status || payload.feed_status === 'no_prints'">
+          The provider returned no contracts above ${{ compact(minPremium) }}.
+        </strong>
+        <strong v-else>The flow provider did not return data.</strong>
         <div v-if="payload.feed_reason || payload.warnings?.[0]" class="empty-feed-warning-strip">
           <span class="warning-tag label">FEED NOTICE</span>
           <span class="warning-text">{{ payload.feed_reason || payload.warnings?.[0] }}</span>

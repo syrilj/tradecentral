@@ -4626,6 +4626,14 @@ watch(hoveredLevelKey, () => {
   .cr-signals-item {
     margin-left: 0;
   }
+  .vpa-top-bar {
+    flex-direction: column;
+  }
+  .header-right {
+    flex: initial;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 }
 
 @container vpa-read (max-width: 560px) {
