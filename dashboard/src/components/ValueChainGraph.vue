@@ -566,6 +566,9 @@ function isNodeConnected(symbol: string): boolean {
   grid-template-columns: repeat(4, 240px);
   gap: 0;
   padding-left: 60px;
+  /* The fixed columns match the graph below; scroll them instead of clipping. */
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .col-title {

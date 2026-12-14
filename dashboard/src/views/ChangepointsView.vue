@@ -792,11 +792,7 @@ const symbolInsight = computed(() => {
       </div>
 
       <template v-else>
-        <div
-          class="figure-stack"
-          @mousemove="onFigureMove"
-          @mouseleave="onFigureLeave"
-        >
+        <div class="figure-stack" @mousemove="onFigureMove" @mouseleave="onFigureLeave">
           <div class="fig-axis-row">
             <span class="fig-ylab label">{{ CHANGEPOINT_FIGURE_LABELS.yTop }}</span>
             <svg

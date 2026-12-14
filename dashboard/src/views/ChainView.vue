@@ -1759,4 +1759,23 @@ onBeforeUnmount(() => {
   font-size: 0.7rem;
   color: var(--ink-faint);
 }
+
+@media (max-width: 600px) {
+  .search-container,
+  .search-form,
+  .search-input-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sym-search-input {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .error-banner {
+    flex-wrap: wrap;
+  }
+}
 </style>

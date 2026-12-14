@@ -12,9 +12,18 @@ const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 // by its 127.0.0.1 bind, so no Clerk publishable key is needed. Any other mode
 // keeps the Clerk operator session and still requires the key.
 if (!publishableKey && !isLocalAuthMode()) {
-  throw new Error(
-    'VITE_CLERK_PUBLISHABLE_KEY is required. Add it to edge/.env or the GCP build environment.',
-  )
+  const message =
+    'VITE_CLERK_PUBLISHABLE_KEY is required. Add it to edge/.env or the GCP build environment.'
+  // Show the reason on screen; a bare throw leaves the page blank.
+  const root = document.getElementById('app')
+  if (root) {
+    const notice = document.createElement('p')
+    notice.setAttribute('role', 'alert')
+    notice.style.cssText = 'padding:2rem;font-family:var(--font-ui);color:var(--halt)'
+    notice.textContent = message
+    root.replaceChildren(notice)
+  }
+  throw new Error(message)
 }
 
 if (publishableKey && !isLocalAuthMode()) {
