@@ -11747,6 +11747,10 @@ class ApiRequestHandler(http.server.BaseHTTPRequestHandler):
                     from edge.research.amt_engine import AMT_PLAYBOOK, AMT_THRESHOLDS
                 self._send_json({"playbook": AMT_PLAYBOOK, "thresholds": AMT_THRESHOLDS})
 
+            elif path == "/api/liquidity/analyze":
+                # The liquidity engine is not in this release; answer in the view's documented failure shape.
+                self._send_json({"available": False, "reason": "The liquidity map engine is not included in this release."})
+
             else:
                 self._send_json({"error": "unknown endpoint", "endpoint": path}, status=404)
 

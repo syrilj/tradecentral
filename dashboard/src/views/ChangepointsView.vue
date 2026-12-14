@@ -449,7 +449,6 @@ function nearestIndexByTime(series: ChangepointSeriesPoint[], ts: number): numbe
   return lo
 }
 
-const figureHost = ref<HTMLDivElement | null>(null)
 const hoveredIndex = ref<number | null>(null)
 
 function onFigureMove(e: MouseEvent): void {
@@ -794,7 +793,6 @@ const symbolInsight = computed(() => {
 
       <template v-else>
         <div
-          ref="figureHost"
           class="figure-stack"
           @mousemove="onFigureMove"
           @mouseleave="onFigureLeave"
