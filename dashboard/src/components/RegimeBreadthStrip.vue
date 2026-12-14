@@ -21,7 +21,7 @@
  * it is already free to move. That note is surfaced above the table, not
  * buried in it.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import type { GammaRegime, RegimeBreadthPayload, RegimeSymbolRow } from '@/regimeContracts'
 import { age, signedPct } from '@/format'
 import LoadingState from '@/components/LoadingState.vue'
@@ -38,8 +38,6 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ activate: [] }>()
-
-const hostRef = ref<HTMLElement | null>(null)
 
 /** Only ever called from the operator's own click on the idle gate. */
 function fireActivate(): void {
@@ -105,7 +103,7 @@ const uniqueWarnings = computed(() => [...new Set(props.payload?.warnings ?? [])
 </script>
 
 <template>
-  <section ref="hostRef" class="breadth-strip" aria-label="Index and sector gamma-regime breadth">
+  <section class="breadth-strip" aria-label="Index and sector gamma-regime breadth">
     <!-- Idle until asked. This control is the ONLY way breadth ever fetches. -->
     <div v-if="!activated" class="idle-state">
       <p class="idle-copy label wraps">

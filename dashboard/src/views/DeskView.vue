@@ -3569,10 +3569,10 @@ function navTo(name: string): void {
     min-height: 40px;
   }
   .desk-summary {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .desk {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .w-half {
     grid-column: span 1;

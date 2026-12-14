@@ -151,7 +151,6 @@ const lastIngestStatus = ref<string | null>(null)
 const showSuggestions = ref<boolean>(false)
 const suggestions = ref<SuggestionItem[]>([])
 const highlightedIndex = ref<number>(-1)
-const searchInputRef = ref<HTMLInputElement | null>(null)
 
 // Progressive Multi-Stage Loading State
 const loadingStage = ref<LoadingStage>('idle')
@@ -795,7 +794,6 @@ onBeforeUnmount(() => {
           <form class="search-form" @submit.prevent="triggerSearch">
             <div class="search-input-wrap">
               <input
-                ref="searchInputRef"
                 v-model="searchSymbol"
                 type="text"
                 role="combobox"
