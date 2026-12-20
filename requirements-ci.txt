@@ -24,7 +24,7 @@ pyarrow==24.0.0
 # failure). Installs from prebuilt wheels in a few seconds -- no compiler
 # needed -- so pulling it in is cheaper than it looks from the file size of
 # requirements-vertex.txt.
-cvxpy==1.7.5
+cvxpy==1.9.4
 
 # --- not in requirements-vertex.txt; pinned to the versions this file was verified against ---
 requests==2.34.2

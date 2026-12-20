@@ -44,7 +44,7 @@ loguru==0.7.3
 fire==0.7.1
 dill==0.4.1
 redis==8.1.0
-cvxpy==1.7.5
+cvxpy==1.9.4
 gym==0.26.2
 
 # mlflow is qlib's experiment backend. skinny is not enough -- qlib's
